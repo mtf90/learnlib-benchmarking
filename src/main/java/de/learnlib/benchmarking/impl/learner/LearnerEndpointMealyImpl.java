@@ -2,70 +2,66 @@ package de.learnlib.benchmarking.impl.learner;
 
 import java.io.IOException;
 import java.util.List;
+import java.util.function.Function;
 
 import de.learnlib.benchmarking.api.LearnerEndpointMealy;
+import de.learnlib.benchmarking.dto.EQOConfig;
 import de.learnlib.benchmarking.dto.TransducerResponseDTO;
+import de.learnlib.benchmarking.dto.experiment.input.LearnerExperimentInput;
+import de.learnlib.benchmarking.dto.experiment.output.RegularExperimentOutput;
 import de.learnlib.benchmarking.entity.DBLearnerExperiment;
-import de.learnlib.benchmarking.util.cache.ModelServiceMealy;
+import de.learnlib.benchmarking.util.filter.Transactional;
+import de.learnlib.benchmarking.util.service.ModelServiceMealy;
 import de.learnlib.cli.option.Type;
-import de.learnlib.query.DefaultQuery;
 import io.avaje.http.api.Controller;
-import io.avaje.jex.http.Context;
+import io.avaje.jsonb.JsonType;
+import jakarta.inject.Provider;
 import jakarta.persistence.EntityManager;
 import net.automatalib.automaton.transducer.MealyMachine;
 import net.automatalib.exception.FormatException;
-import net.automatalib.serialization.InputModelData;
-import net.automatalib.word.Word;
+import net.automatalib.serialization.json.model.MealySpecification;
+import net.automatalib.serialization.json.model.input.RegularInputs;
 import org.jspecify.annotations.Nullable;
 
 @Controller
 public class LearnerEndpointMealyImpl
-        extends AbstractLearnerEndpoint<MealyMachine<?, String, ?, String>, Word<String>, List<String>, TransducerResponseDTO>
+        extends AbstractTransducerLearnerEndpoint<MealyMachine<?, String, ?, String>, RegularInputs, RegularExperimentOutput>
         implements LearnerEndpointMealy {
 
-    private final EntityManager entityManager;
+    private final Provider<EntityManager> entityManager;
+    private final ModelServiceMealy modelServiceMealy;
 
-    /**
-     * Default constructor. We depend on Vex's {@link Context} to simulate a request-scoped lifecycle which gives us a
-     * fresh entity manager for each request.
-     *
-     * @param ctx
-     *         the context
-     */
-    public LearnerEndpointMealyImpl(Context ctx, ModelServiceMealy modelCache) {
-        super(modelCache);
-        this.entityManager = ctx.attribute(EntityManager.class);
+    public LearnerEndpointMealyImpl(Provider<EntityManager> em,
+                                    JsonType<EQOConfig> eqoSerializer,
+                                    JsonType<RegularInputs> alphabetSerializer,
+                                    ModelServiceMealy modelServiceMealy) {
+        super(em, modelServiceMealy, eqoSerializer, alphabetSerializer, Type.MEALY);
+        this.entityManager = em;
+        this.modelServiceMealy = modelServiceMealy;
     }
 
     @Override
-    protected Type getModelType() {
-        return Type.MEALY;
+    protected RegularExperimentOutput toExperimentOutput(long id, RegularInputs alphabet) {
+        return new RegularExperimentOutput(id, alphabet);
     }
 
     @Override
-    protected List<String> transformMQOutput(Word<String> out) {
-        return out.asList();
+    @Transactional
+    public RegularExperimentOutput createExperiment(LearnerExperimentInput data) throws IOException, FormatException {
+        final RegularInputs inputs = modelServiceMealy.getInputs(data.model());
+        return super.createExperiment(data, inputs);
     }
 
     @Override
-    protected TransducerResponseDTO transformEQOutput(DefaultQuery<String, Word<String>> out) {
-        return new TransducerResponseDTO(out.getInput().asList(), out.getOutput().asList());
-    }
-
-    @Override
-    protected InputModelData<String, ? extends MealyMachine<?, String, ?, String>> parseHypothesis(String hypothesis)
-            throws IOException, FormatException {
-        return super.modelService.readFromDot(hypothesis);
-    }
-
-    @Override
+    @Transactional
     public List<List<String>> answerQueries(long id, List<List<String>> queries) {
-        return super.answerQueries(entityManager.find(DBLearnerExperiment.class, id), queries);
+        return super.answerQueries(entityManager.get().find(DBLearnerExperiment.class, id), queries);
     }
 
     @Override
-    public @Nullable TransducerResponseDTO findCounterExample(long id, String hypothesis)
-            throws IOException, FormatException {
-        return super.findCounterExample(entityManager.find(DBLearnerExperiment.class, id), hypothesis);
+    @Transactional
+    public @Nullable TransducerResponseDTO findCounterExample(long id, MealySpecification hypothesis) {
+        return super.findCounterExample(entityManager.get().find(DBLearnerExperiment.class, id),
+                                        hypothesis.toMealy(Function.identity(), Function.identity()));
     }
 }

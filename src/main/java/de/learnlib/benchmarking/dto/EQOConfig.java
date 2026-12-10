@@ -4,5 +4,9 @@ import java.util.List;
 
 import de.learnlib.cli.option.EQOParams;
 import de.learnlib.cli.option.EQOracle;
+import io.avaje.jsonb.Json;
+import io.avaje.jsonb.Json.Import;
 
+@Json
+@Import({EQOracle.class, EQOParams.class})
 public record EQOConfig(List<EQOracle> oracles, EQOParams params) {}

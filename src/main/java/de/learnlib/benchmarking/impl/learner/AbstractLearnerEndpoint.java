@@ -1,38 +1,63 @@
 package de.learnlib.benchmarking.impl.learner;
 
-import java.io.IOException;
+import java.time.ZonedDateTime;
 import java.util.ArrayList;
-import java.util.HashSet;
 import java.util.List;
 
+import de.learnlib.benchmarking.dto.EQOConfig;
+import de.learnlib.benchmarking.dto.experiment.input.LearnerExperimentInput;
+import de.learnlib.benchmarking.dto.experiment.output.ExperimentOutput;
 import de.learnlib.benchmarking.entity.DBLearnerExperiment;
 import de.learnlib.benchmarking.exception.ExperimentNotFoundException;
 import de.learnlib.benchmarking.exception.TypeMismatchException;
 import de.learnlib.benchmarking.util.SimCountOracle;
-import de.learnlib.benchmarking.util.cache.AbstractModelService;
+import de.learnlib.benchmarking.util.service.AbstractModelService;
 import de.learnlib.cli.option.Type;
 import de.learnlib.query.DefaultQuery;
+import io.avaje.jsonb.JsonType;
+import jakarta.inject.Provider;
+import jakarta.persistence.EntityManager;
 import net.automatalib.automaton.concept.SuffixOutput;
-import net.automatalib.exception.FormatException;
 import net.automatalib.serialization.InputModelData;
 import org.jspecify.annotations.Nullable;
 
-public abstract class AbstractLearnerEndpoint<M extends SuffixOutput<String, D>, D, MQOUT, EQOUT> {
+public abstract class AbstractLearnerEndpoint<M extends SuffixOutput<String, D>, D, IN, MQOUT, EQOUT, EXPOUT extends ExperimentOutput> {
 
-    protected final AbstractModelService<M, D> modelService;
+    private final Provider<EntityManager> entityManager;
+    protected final AbstractModelService<M, D, ?, ?, ?> modelService;
+    private final JsonType<EQOConfig> eqoSerializer;
+    private final JsonType<IN> alphabetSerializer;
+    private final Type type;
 
-    public AbstractLearnerEndpoint(AbstractModelService<M, D> modelService) {
+    public AbstractLearnerEndpoint(Provider<EntityManager> entityManager,
+                                   AbstractModelService<M, D, ?, ?, ?> modelService,
+                                   JsonType<EQOConfig> eqoSerializer,
+                                   JsonType<IN> alphabetSerializer,
+                                   Type type) {
+        this.entityManager = entityManager;
         this.modelService = modelService;
+        this.eqoSerializer = eqoSerializer;
+        this.alphabetSerializer = alphabetSerializer;
+        this.type = type;
     }
 
-    protected abstract Type getModelType();
+    protected abstract MQOUT toMQOutput(D out);
 
-    protected abstract MQOUT transformMQOutput(D out);
+    protected abstract EQOUT toEQOutput(DefaultQuery<String, D> out);
 
-    protected abstract EQOUT transformEQOutput(DefaultQuery<String, D> out);
+    protected abstract EXPOUT toExperimentOutput(long id, IN alphabet);
 
-    protected abstract InputModelData<String, ? extends M> parseHypothesis(String hypothesis)
-            throws IOException, FormatException;
+    protected EXPOUT createExperiment(LearnerExperimentInput data, IN alphabet) {
+        final var experiment = new DBLearnerExperiment(type,
+                                                       data.model(),
+                                                       ZonedDateTime.now(),
+                                                       alphabetSerializer.toJson(alphabet),
+                                                       eqoSerializer.toJson(data.eqoConfig()));
+
+        entityManager.get().persist(experiment);
+
+        return toExperimentOutput(experiment.getId(), alphabet);
+    }
 
     protected List<MQOUT> answerQueries(@Nullable DBLearnerExperiment experiment, List<List<String>> queries) {
 
@@ -40,7 +65,7 @@ public abstract class AbstractLearnerEndpoint<M extends SuffixOutput<String, D>,
             throw new ExperimentNotFoundException();
         }
 
-        if (experiment.getType() != getModelType()) {
+        if (experiment.getType() != type) {
             throw new TypeMismatchException();
         }
 
@@ -56,7 +81,7 @@ public abstract class AbstractLearnerEndpoint<M extends SuffixOutput<String, D>,
 
         for (List<String> query : queries) {
             newSymbols += query.size();
-            result.add(transformMQOutput(model.computeOutput(query)));
+            result.add(toMQOutput(model.computeOutput(query)));
         }
 
         statistics.setNumberOfLearnerQueries(oldQueries + newQueries);
@@ -65,28 +90,27 @@ public abstract class AbstractLearnerEndpoint<M extends SuffixOutput<String, D>,
         return result;
     }
 
-    protected @Nullable EQOUT findCounterExample(@Nullable DBLearnerExperiment experiment, String hypothesis)
-            throws IOException, FormatException {
+    protected @Nullable EQOUT findCounterExample(@Nullable DBLearnerExperiment experiment,
+                                                 InputModelData<String, M> model) {
 
         if (experiment == null) {
             throw new ExperimentNotFoundException();
         }
 
-        if (experiment.getType() != getModelType()) {
+        if (experiment.getType() != type) {
             throw new TypeMismatchException();
         }
 
-        final var model = parseHypothesis(hypothesis);
         final var hyp = model.model;
         final var alphabet = model.alphabet;
 
-        if (!(new HashSet<>(alphabet).equals(new HashSet<>(experiment.getAlphabet())))) {
-            throw new IllegalArgumentException("The provided hypothesis has a mismatching alphabet");
-        }
+//        if (!Objects.equals(alphabet, alphabetSerializer.fromJson(experiment.getAlphabetAsJson()))) {
+//            throw new IllegalArgumentException("The provided hypothesis has a mismatching alphabet");
+//        }
 
         var sul = modelService.readFromPath(experiment);
         var mqo = new SimCountOracle<>(sul);
-        var eqo = modelService.getEQO(experiment.getEqoConfig(), mqo);
+        var eqo = modelService.getEQO(experiment.getEqoConfigAsJson(), mqo);
 
         var ce = eqo.findCounterExample(hyp, alphabet);
 
@@ -102,7 +126,7 @@ public abstract class AbstractLearnerEndpoint<M extends SuffixOutput<String, D>,
         if (ce == null) {
             return null;
         } else {
-            return transformEQOutput(ce);
+            return toEQOutput(ce);
         }
     }
 }

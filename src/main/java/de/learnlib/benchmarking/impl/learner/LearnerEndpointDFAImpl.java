@@ -5,66 +5,61 @@ import java.util.List;
 
 import de.learnlib.benchmarking.api.LearnerEndpointDFA;
 import de.learnlib.benchmarking.dto.AcceptorResponseDTO;
+import de.learnlib.benchmarking.dto.EQOConfig;
+import de.learnlib.benchmarking.dto.experiment.input.LearnerExperimentInput;
+import de.learnlib.benchmarking.dto.experiment.output.RegularExperimentOutput;
 import de.learnlib.benchmarking.entity.DBLearnerExperiment;
-import de.learnlib.benchmarking.util.cache.ModelServiceDFA;
+import de.learnlib.benchmarking.util.filter.Transactional;
+import de.learnlib.benchmarking.util.service.ModelServiceDFA;
 import de.learnlib.cli.option.Type;
-import de.learnlib.query.DefaultQuery;
 import io.avaje.http.api.Controller;
-import io.avaje.jex.http.Context;
+import io.avaje.jsonb.JsonType;
+import jakarta.inject.Provider;
 import jakarta.persistence.EntityManager;
 import net.automatalib.automaton.fsa.DFA;
 import net.automatalib.exception.FormatException;
-import net.automatalib.serialization.InputModelData;
+import net.automatalib.serialization.json.model.DFASpecification;
+import net.automatalib.serialization.json.model.input.RegularInputs;
 import org.checkerframework.checker.nullness.qual.Nullable;
 
 @Controller
 public class LearnerEndpointDFAImpl
-        extends AbstractLearnerEndpoint<DFA<?, String>, Boolean, Boolean, AcceptorResponseDTO>
+        extends AbstractAcceptorLearnerEndpoint<DFA<?, String>, RegularInputs, RegularExperimentOutput>
         implements LearnerEndpointDFA {
 
-    private final EntityManager entityManager;
+    private final Provider<EntityManager> entityManager;
+    private final ModelServiceDFA modelServiceDFA;
 
-    /**
-     * Default constructor. We depend on Vex's {@link Context} to simulate a request-scoped lifecycle which gives us a
-     * fresh entity manager for each request.
-     *
-     * @param ctx
-     *         the context
-     */
-    public LearnerEndpointDFAImpl(Context ctx, ModelServiceDFA modelCache) {
-        super(modelCache);
-        this.entityManager = ctx.attribute(EntityManager.class);
+    public LearnerEndpointDFAImpl(Provider<EntityManager> em,
+                                  JsonType<EQOConfig> eqoSerializer,
+                                  JsonType<RegularInputs> alphabetSerializer,
+                                  ModelServiceDFA modelServiceDFA) {
+        super(em, modelServiceDFA, eqoSerializer, alphabetSerializer, Type.DFA);
+        this.entityManager = em;
+        this.modelServiceDFA = modelServiceDFA;
     }
 
     @Override
-    protected Type getModelType() {
-        return Type.DFA;
+    protected RegularExperimentOutput toExperimentOutput(long id, RegularInputs alphabet) {
+        return new RegularExperimentOutput(id, alphabet);
     }
 
     @Override
-    protected Boolean transformMQOutput(Boolean out) {
-        return out;
+    @Transactional
+    public RegularExperimentOutput createExperiment(LearnerExperimentInput data) throws IOException, FormatException {
+        final RegularInputs inputs = modelServiceDFA.getInputs(data.model());
+        return super.createExperiment(data, inputs);
     }
 
     @Override
-    protected AcceptorResponseDTO transformEQOutput(DefaultQuery<String, Boolean> out) {
-        return new AcceptorResponseDTO(out.getInput().asList(), out.getOutput());
-    }
-
-    @Override
-    protected InputModelData<String, ? extends DFA<?, String>> parseHypothesis(String hypothesis)
-            throws IOException, FormatException {
-        return super.modelService.readFromDot(hypothesis);
-    }
-
-    @Override
+    @Transactional
     public List<Boolean> answerQueries(long id, List<List<String>> queries) {
-        return super.answerQueries(entityManager.find(DBLearnerExperiment.class, id), queries);
+        return super.answerQueries(entityManager.get().find(DBLearnerExperiment.class, id), queries);
     }
 
     @Override
-    public @Nullable AcceptorResponseDTO findCounterExample(long id, String hypothesis)
-            throws IOException, FormatException {
-        return super.findCounterExample(entityManager.find(DBLearnerExperiment.class, id), hypothesis);
+    @Transactional
+    public @Nullable AcceptorResponseDTO findCounterExample(long id, DFASpecification hypothesis) {
+        return super.findCounterExample(entityManager.get().find(DBLearnerExperiment.class, id), hypothesis.toDFA());
     }
 }

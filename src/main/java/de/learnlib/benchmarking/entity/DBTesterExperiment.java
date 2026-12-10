@@ -1,7 +1,6 @@
 package de.learnlib.benchmarking.entity;
 
 import java.time.ZonedDateTime;
-import java.util.List;
 
 import de.learnlib.cli.option.Learner;
 import de.learnlib.cli.option.Type;
@@ -29,9 +28,9 @@ public class DBTesterExperiment extends DBExperiment {
     public DBTesterExperiment(Type type,
                               String model,
                               ZonedDateTime timestamp,
-                              List<String> alphabet,
+                              String alphabetAsJson,
                               Learner learner) {
-        super(type, model, timestamp, alphabet, new DBStatistics());
+        super(type, model, timestamp, alphabetAsJson, new DBStatistics());
         this.learner = learner;
     }
 

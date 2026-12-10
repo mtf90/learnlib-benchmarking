@@ -1,47 +1,72 @@
 package de.learnlib.benchmarking.impl.tester;
 
 import java.io.IOException;
+import java.time.ZonedDateTime;
 import java.util.List;
 import java.util.Objects;
 
+import de.learnlib.benchmarking.dto.experiment.input.TesterExperimentInput;
+import de.learnlib.benchmarking.dto.experiment.output.ExperimentOutput;
 import de.learnlib.benchmarking.entity.DBTesterExperiment;
 import de.learnlib.benchmarking.exception.ExperimentNotFoundException;
 import de.learnlib.benchmarking.exception.TypeMismatchException;
-import de.learnlib.benchmarking.util.cache.AbstractModelService;
+import de.learnlib.benchmarking.util.runner.RunnerManager;
+import de.learnlib.benchmarking.util.service.AbstractModelService;
 import de.learnlib.cli.option.Type;
 import de.learnlib.query.DefaultQuery;
+import io.avaje.jsonb.JsonType;
+import jakarta.inject.Provider;
+import jakarta.persistence.EntityManager;
 import net.automatalib.automaton.concept.SuffixOutput;
 import net.automatalib.word.Word;
 import org.checkerframework.checker.nullness.qual.Nullable;
 
-public abstract class AbstractTesterEndpoint<M extends SuffixOutput<String, D>, D, OUT> {
+public abstract class AbstractTesterEndpoint<M extends SuffixOutput<String, D>, D, EQOUT, SPEC, IN, EXPOUT extends ExperimentOutput> {
 
-    private final AbstractModelService<M, D> modelCache;
+    private final Provider<EntityManager> entityManager;
+    private final RunnerManager runnerManager;
+    private final AbstractModelService<M, D, ?, ?, SPEC> modelCache;
+    private final JsonType<IN> alphabetSerializer;
+    private final Type type;
 
-    public AbstractTesterEndpoint(AbstractModelService<M, D> modelCache) {
+    public AbstractTesterEndpoint(Provider<EntityManager> entityManager,
+                                  RunnerManager runnerManager,
+                                  AbstractModelService<M, D, ?, ?, SPEC> modelCache,
+                                  JsonType<IN> alphabetSerializer,
+                                  Type type) {
+        this.entityManager = entityManager;
+        this.runnerManager = runnerManager;
         this.modelCache = modelCache;
+        this.alphabetSerializer = alphabetSerializer;
+        this.type = type;
     }
 
-    protected abstract Type getModelType();
+    protected abstract EQOUT toEQOutput(DefaultQuery<String, D> query);
 
-    protected abstract OUT transformOutput(DefaultQuery<String, D> query);
+    protected abstract EXPOUT toExperimentOutput(long id, IN alphabet);
 
-    protected String getHypothesis(@Nullable DBTesterExperiment experiment) throws IOException {
+    protected EXPOUT createExperiment(TesterExperimentInput data, IN inputs) {
+        final var model = data.model();
+        final var experiment = new DBTesterExperiment(type,
+                                                      model,
+                                                      ZonedDateTime.now(),
+                                                      alphabetSerializer.toJson(inputs),
+                                                      data.learner());
+
+        entityManager.get().persist(experiment);
+        runnerManager.startLearningProcessSync(experiment);
+
+        return toExperimentOutput(experiment.getId(), inputs);
+    }
+
+    protected @Nullable EQOUT checkForCounterexamples(@Nullable DBTesterExperiment experiment,
+                                                      List<List<String>> testQueries) throws IOException {
+
         if (experiment == null) {
             throw new ExperimentNotFoundException();
         }
 
-        return modelCache.getHypothesisAsString(experiment);
-    }
-
-    protected @Nullable OUT checkForCounterexamples(@Nullable DBTesterExperiment experiment,
-                                                    List<List<String>> testQueries) throws IOException {
-
-        if (experiment == null) {
-            throw new ExperimentNotFoundException();
-        }
-
-        if (experiment.getType() != getModelType()) {
+        if (experiment.getType() != type) {
             throw new TypeMismatchException();
         }
 
@@ -74,7 +99,7 @@ public abstract class AbstractTesterEndpoint<M extends SuffixOutput<String, D>, 
             return null;
         } else {
             modelCache.refineHypothesis(experiment, ce);
-            return transformOutput(ce);
+            return toEQOutput(ce);
         }
     }
 }

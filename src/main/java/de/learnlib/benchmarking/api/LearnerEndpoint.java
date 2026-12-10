@@ -3,16 +3,18 @@ package de.learnlib.benchmarking.api;
 import java.io.IOException;
 import java.util.List;
 
-import io.avaje.http.api.Body;
-import io.avaje.http.api.Consumes;
-import io.avaje.http.api.MediaType;
+import de.learnlib.benchmarking.dto.experiment.input.LearnerExperimentInput;
+import de.learnlib.benchmarking.dto.experiment.output.ExperimentOutput;
 import io.avaje.http.api.Post;
 import io.avaje.http.api.Produces;
-import io.swagger.v3.oas.annotations.tags.Tag;
 import net.automatalib.exception.FormatException;
 import org.checkerframework.checker.nullness.qual.Nullable;
 
-public interface LearnerEndpoint<MQOUT, CEOUT> {
+public interface LearnerEndpoint<MQOUT, CEOUT, SPEC, EXPOUT extends ExperimentOutput> {
+
+    //<TAG>
+    @Post("experiment")
+    EXPOUT createExperiment(LearnerExperimentInput data) throws IOException, FormatException;
 
     /**
      * Submit queries to be answered by the respective system under learning.
@@ -24,9 +26,9 @@ public interface LearnerEndpoint<MQOUT, CEOUT> {
      *
      * @return the (ordered) list of responses to the queries
      */
+    //<TAG>
     @Post("/queries/{id}")
     @Produces(statusCode = 200)
-    @Tag(name = "learner")
     MQOUT answerQueries(long id, List<List<String>> queries);
 
     /**
@@ -39,16 +41,9 @@ public interface LearnerEndpoint<MQOUT, CEOUT> {
      *         the hypothesis (encoded in the .dot format)
      *
      * @return a counterexample to the provided hypothesis or {@code null} if no such counterexample can be found
-     *
-     * @throws IOException
-     *         in case parsing fails
-     * @throws FormatException
-     *         in case parsing fails
      */
+    //<TAG>
     @Post("/counterexample/{id}")
-    @Consumes(MediaType.TEXT_PLAIN)
     @Produces(statusCode = 200)
-    @Tag(name = "learner")
-    @Nullable
-    CEOUT findCounterExample(long id, @Body String hypothesis) throws IOException, FormatException;
+    @Nullable CEOUT findCounterExample(long id, SPEC hypothesis);
 }

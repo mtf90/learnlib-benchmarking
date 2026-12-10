@@ -7,6 +7,7 @@ import de.learnlib.cli.option.Type;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
+import jakarta.persistence.Lob;
 import lombok.AccessLevel;
 import lombok.AllArgsConstructor;
 import lombok.Getter;
@@ -23,8 +24,12 @@ public class DBRunnerExperiment extends DBExperiment {
     @Setter
     private Status status;
 
-    public DBRunnerExperiment(Type type, String model, ZonedDateTime timestamp, List<String> alphabet, Status status) {
-        super(type, model, timestamp, alphabet, new DBStatistics());
+    @Lob
+    @Setter
+    private String finalHypothesisAsJson;
+
+    public DBRunnerExperiment(Type type, String model, ZonedDateTime timestamp, String alphabetAsJson, Status status) {
+        super(type, model, timestamp, alphabetAsJson, new DBStatistics());
         this.status = status;
     }
 

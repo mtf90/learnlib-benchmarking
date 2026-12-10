@@ -1,18 +1,27 @@
 package de.learnlib.benchmarking.runner;
 
-import java.util.Set;
-
+import de.learnlib.benchmarking.ServerLifecycleListener;
 import de.learnlib.benchmarking.Util;
-import de.learnlib.cli.factory.LearnerFactory;
+import de.learnlib.benchmarking.api.HypothesisEndpoint;
+import de.learnlib.benchmarking.api.HypothesisEndpointDFA;
+import de.learnlib.benchmarking.learner.DFALearnerIT;
+import de.learnlib.cli.option.EQOracle;
 import de.learnlib.cli.option.Learner;
-import de.learnlib.cli.option.Options;
 import de.learnlib.cli.option.Type;
+import net.automatalib.serialization.json.model.DFASpecification;
+import org.testng.annotations.DataProvider;
+import org.testng.annotations.Factory;
 
-public class DFARunnerIT extends AbstractRunnerIT {
+public class DFARunnerIT extends AbstractRunnerIT<DFASpecification> {
 
-    @Override
-    protected String getModel() {
-        return "dfa/AngluinDFA.dot";
+    @Factory(dataProvider = "configs")
+    public DFARunnerIT(Learner learner, EQOracle oracle) {
+        super(learner, oracle);
+    }
+
+    @DataProvider(name = "configs")
+    public static Object[][] configs() {
+        return buildConfig(Util::isValidDFALearner, Util::isValidDFAOracle);
     }
 
     @Override
@@ -21,13 +30,13 @@ public class DFARunnerIT extends AbstractRunnerIT {
     }
 
     @Override
-    protected Set<String> getInputSymbols() {
-        return Set.of("0", "1");
+    protected String getModel() {
+        return DFALearnerIT.MODEL;
     }
 
     @Override
-    protected boolean isLearnerSupported(Learner learner) {
-        return Util.isValidDFALearner(learner);
+    protected HypothesisEndpoint<DFASpecification> getHypothesisEndpoint() {
+        return ServerLifecycleListener.getClient().create(HypothesisEndpointDFA.class);
     }
 
 }

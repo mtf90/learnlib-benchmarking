@@ -1,16 +1,27 @@
 package de.learnlib.benchmarking.runner;
 
-import java.util.Set;
-
+import de.learnlib.benchmarking.ServerLifecycleListener;
 import de.learnlib.benchmarking.Util;
+import de.learnlib.benchmarking.api.HypothesisEndpoint;
+import de.learnlib.benchmarking.api.HypothesisEndpointMealy;
+import de.learnlib.benchmarking.learner.MealyLearnerIT;
+import de.learnlib.cli.option.EQOracle;
 import de.learnlib.cli.option.Learner;
 import de.learnlib.cli.option.Type;
+import net.automatalib.serialization.json.model.MealySpecification;
+import org.testng.annotations.DataProvider;
+import org.testng.annotations.Factory;
 
-public class MealyRunnerIT extends AbstractRunnerIT {
+public class MealyRunnerIT extends AbstractRunnerIT<MealySpecification> {
 
-    @Override
-    protected String getModel() {
-        return "mealy/CoffeeMealyMachine.dot";
+    @Factory(dataProvider = "configs")
+    public MealyRunnerIT(Learner learner, EQOracle oracle) {
+        super(learner, oracle);
+    }
+
+    @DataProvider(name = "configs")
+    public static Object[][] configs() {
+        return buildConfig(Util::isValidMealyLearner, Util::isValidMealyOracle);
     }
 
     @Override
@@ -19,13 +30,13 @@ public class MealyRunnerIT extends AbstractRunnerIT {
     }
 
     @Override
-    protected Set<String> getInputSymbols() {
-        return Set.of("5ct?", "10ct?", "button?");
+    protected String getModel() {
+        return MealyLearnerIT.MODEL;
     }
 
     @Override
-    protected boolean isLearnerSupported(Learner learner) {
-        return Util.isValidMealyLearner(learner);
+    protected HypothesisEndpoint<MealySpecification> getHypothesisEndpoint() {
+        return ServerLifecycleListener.getClient().create(HypothesisEndpointMealy.class);
     }
 
 }

@@ -5,15 +5,18 @@ window.onload = function() {
   window.ui = SwaggerUIBundle({
     url: "openapi.json",
     dom_id: '#swagger-ui',
+    docExpansion: "none",
     deepLinking: true,
     presets: [
       SwaggerUIBundle.presets.apis,
       SwaggerUIStandalonePreset
     ],
     plugins: [
-      SwaggerUIBundle.plugins.DownloadUrl
+      SwaggerUIBundle.plugins.DownloadUrl,
+      HierarchicalTagsPlugin
     ],
-    layout: "StandaloneLayout"
+    layout: "StandaloneLayout",
+    hierarchicalTagSeparator: /[:|]/
   });
 
   //</editor-fold>

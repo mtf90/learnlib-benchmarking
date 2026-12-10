@@ -1,7 +1,6 @@
 package de.learnlib.benchmarking.entity;
 
 import java.time.ZonedDateTime;
-import java.util.List;
 
 import de.learnlib.cli.option.Type;
 import jakarta.persistence.Entity;
@@ -18,14 +17,14 @@ public class DBLearnerExperiment extends DBExperiment {
     public DBLearnerExperiment(Type type,
                                String model,
                                ZonedDateTime timestamp,
-                               List<String> alphabet,
-                               String eqoConfig) {
-        super(type, model, timestamp, alphabet, new DBStatistics());
-        this.eqoConfig = eqoConfig;
+                               String alphabetAsJson,
+                               String eqoConfigAsJson) {
+        super(type, model, timestamp, alphabetAsJson, new DBStatistics());
+        this.eqoConfigAsJson = eqoConfigAsJson;
     }
 
     @Lob
-    private String eqoConfig;
+    private String eqoConfigAsJson;
 
     @Override
     public Kind getKind() {

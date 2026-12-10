@@ -5,47 +5,63 @@ import java.util.List;
 
 import de.learnlib.benchmarking.api.TesterEndpointMealy;
 import de.learnlib.benchmarking.dto.TransducerResponseDTO;
+import de.learnlib.benchmarking.dto.experiment.input.TesterExperimentInput;
+import de.learnlib.benchmarking.dto.experiment.output.RegularExperimentOutput;
 import de.learnlib.benchmarking.entity.DBTesterExperiment;
-import de.learnlib.benchmarking.util.cache.ModelServiceMealy;
+import de.learnlib.benchmarking.util.filter.Transactional;
+import de.learnlib.benchmarking.util.runner.RunnerManager;
+import de.learnlib.benchmarking.util.service.ModelServiceMealy;
 import de.learnlib.cli.option.Type;
 import de.learnlib.query.DefaultQuery;
 import io.avaje.http.api.Controller;
-import io.avaje.jex.http.Context;
+import io.avaje.jsonb.JsonType;
+import jakarta.inject.Provider;
 import jakarta.persistence.EntityManager;
 import net.automatalib.automaton.transducer.MealyMachine;
+import net.automatalib.exception.FormatException;
+import net.automatalib.serialization.json.model.MealySpecification;
+import net.automatalib.serialization.json.model.input.RegularInputs;
 import net.automatalib.word.Word;
 import org.checkerframework.checker.nullness.qual.Nullable;
 
 @Controller
 public class TesterEndpointMealyImpl
-        extends AbstractTesterEndpoint<MealyMachine<?, String, ?, String>, Word<String>, TransducerResponseDTO>
+        extends AbstractTesterEndpoint<MealyMachine<?, String, ?, String>, Word<String>, TransducerResponseDTO, MealySpecification, RegularInputs, RegularExperimentOutput>
         implements TesterEndpointMealy {
 
-    private final EntityManager entityManager;
+    private final Provider<EntityManager> entityManager;
+    private final ModelServiceMealy modelServiceMealy;
 
-    public TesterEndpointMealyImpl(Context ctx, ModelServiceMealy modelCacheDFA) {
-        super(modelCacheDFA);
-        this.entityManager = ctx.attribute(EntityManager.class);
+    public TesterEndpointMealyImpl(Provider<EntityManager> em,
+                                   ModelServiceMealy modelServiceMealy,
+                                   RunnerManager runnerManager,
+                                   JsonType<RegularInputs> alphabetSerializer) {
+        super(em, runnerManager, modelServiceMealy, alphabetSerializer, Type.MEALY);
+        this.entityManager = em;
+        this.modelServiceMealy = modelServiceMealy;
     }
 
     @Override
-    protected Type getModelType() {
-        return Type.MEALY;
-    }
-
-    @Override
-    protected TransducerResponseDTO transformOutput(DefaultQuery<String, Word<String>> query) {
+    protected TransducerResponseDTO toEQOutput(DefaultQuery<String, Word<String>> query) {
         return new TransducerResponseDTO(query.getInput().asList(), query.getOutput().asList());
     }
 
     @Override
-    public String getHypothesis(long id) throws IOException {
-        return super.getHypothesis(entityManager.find(DBTesterExperiment.class, id));
+    protected RegularExperimentOutput toExperimentOutput(long id, RegularInputs alphabet) {
+        return new RegularExperimentOutput(id, alphabet);
     }
 
     @Override
+    @Transactional
+    public RegularExperimentOutput createExperiment(TesterExperimentInput data) throws IOException, FormatException {
+        final RegularInputs inputs = modelServiceMealy.getInputs(data.model());
+        return super.createExperiment(data, inputs);
+    }
+
+    @Override
+    @Transactional
     public @Nullable TransducerResponseDTO checkForCounterexamples(long id, List<List<String>> testQueries)
             throws IOException {
-        return super.checkForCounterexamples(entityManager.find(DBTesterExperiment.class, id), testQueries);
+        return super.checkForCounterexamples(entityManager.get().find(DBTesterExperiment.class, id), testQueries);
     }
 }

@@ -15,11 +15,13 @@ open module de.learnlib.benchmarking {
     requires net.automatalib.api;
     requires net.automatalib.core;
     requires net.automatalib.serialization.dot;
+    requires net.automatalib.serialization.json;
     requires net.automatalib.util;
 
     requires io.avaje.applog.slf4j;
     requires io.avaje.http.api;
     requires io.avaje.inject;
+    requires io.avaje.inject.aop;
     requires io.avaje.jex;
     requires io.avaje.jex.staticcontent;
     requires io.avaje.jsonb;
@@ -41,7 +43,6 @@ open module de.learnlib.benchmarking {
     requires static io.swagger.v3.oas.annotations;
     requires static lombok;
     requires static org.checkerframework.checker.qual;
-
     uses jakarta.persistence.spi.PersistenceProvider;
 
     provides InjectExtension with BenchmarkingModule;

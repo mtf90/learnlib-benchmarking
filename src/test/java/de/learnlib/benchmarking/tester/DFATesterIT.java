@@ -1,59 +1,71 @@
 package de.learnlib.benchmarking.tester;
 
 import java.io.IOException;
-import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
+import java.util.Collection;
 import java.util.List;
-import java.util.Set;
 
 import de.learnlib.benchmarking.ServerLifecycleListener;
-import de.learnlib.benchmarking.api.TesterEndpoint;
+import de.learnlib.benchmarking.api.HypothesisEndpoint;
+import de.learnlib.benchmarking.api.HypothesisEndpointDFA;
+import de.learnlib.benchmarking.api.LearnerEndpoint;
+import de.learnlib.benchmarking.api.LearnerEndpointDFA;
 import de.learnlib.benchmarking.api.TesterEndpointDFA;
 import de.learnlib.benchmarking.api.TesterEndpointMealy;
 import de.learnlib.benchmarking.dto.AcceptorResponseDTO;
-import de.learnlib.cli.option.Type;
+import de.learnlib.benchmarking.learner.DFALearnerIT;
+import net.automatalib.exception.FormatException;
+import net.automatalib.serialization.dot.DOTParsers;
+import net.automatalib.serialization.json.model.DFASpecification;
 import org.testng.Assert;
 
-public class DFATesterIT extends AbstractTesterIT<AcceptorResponseDTO> {
+public class DFATesterIT extends AbstractTesterIT<DFASpecification, AcceptorResponseDTO> {
 
     @Override
-    protected TesterEndpoint<AcceptorResponseDTO> getLearnerEndpointModel() {
+    protected TesterEndpointDFA getTesterEndpointModel() {
         return ServerLifecycleListener.getClient().create(TesterEndpointDFA.class);
     }
 
     @Override
-    protected TesterEndpoint<?> getLearnerEndpointOther() {
+    protected TesterEndpointMealy getTesterEndpointOther() {
         return ServerLifecycleListener.getClient().create(TesterEndpointMealy.class);
     }
 
     @Override
-    protected Type getType() {
-        return Type.DFA;
+    protected LearnerEndpoint<?, AcceptorResponseDTO, ?, ?> getLearnerEndpoint() {
+        return ServerLifecycleListener.getClient().create(LearnerEndpointDFA.class);
+    }
+
+    @Override
+    protected HypothesisEndpoint<DFASpecification> getHypothesisEndpoint() {
+        return ServerLifecycleListener.getClient().create(HypothesisEndpointDFA.class);
     }
 
     @Override
     protected String getModel() {
-        return "dfa/AngluinDFA.dot";
+        return DFALearnerIT.MODEL;
     }
 
     @Override
-    protected Set<String> getInputs() {
-        return Set.of("0", "1");
+    protected Collection<String> getInputs() {
+        return DFALearnerIT.DATA.alphabet;
     }
 
     @Override
-    protected String getInitialHypothesis() throws IOException {
+    protected DFASpecification getInitialHypothesis() throws IOException, FormatException {
         try (var is = DFATesterIT.class.getResourceAsStream("/init_dfa.dot")) {
             Assert.assertNotNull(is);
-            return new String(is.readAllBytes(), StandardCharsets.UTF_8);
+            var data = DOTParsers.dfa().readModel(is);
+            return DFASpecification.fromDFA(data.model, data.alphabet);
         }
     }
 
     @Override
-    protected String getFinalHypothesis() throws IOException {
+    protected DFASpecification getFinalHypothesis() throws IOException, FormatException {
         try (var is = DFATesterIT.class.getResourceAsStream("/final_dfa.dot")) {
             Assert.assertNotNull(is);
-            return new String(is.readAllBytes(), StandardCharsets.UTF_8);
+            var data = DOTParsers.dfa().readModel(is);
+            return DFASpecification.fromDFA(data.model, data.alphabet);
         }
     }
 

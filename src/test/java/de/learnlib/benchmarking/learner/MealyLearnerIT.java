@@ -1,98 +1,101 @@
 package de.learnlib.benchmarking.learner;
 
 import java.io.IOException;
-import java.io.StringWriter;
-import java.io.Writer;
 import java.util.Collection;
-import java.util.Set;
 
 import de.learnlib.benchmarking.ServerLifecycleListener;
 import de.learnlib.benchmarking.Util;
-import de.learnlib.benchmarking.api.LearnerEndpoint;
 import de.learnlib.benchmarking.api.LearnerEndpointDFA;
 import de.learnlib.benchmarking.api.LearnerEndpointMealy;
-import de.learnlib.benchmarking.dto.NewExperimentOutputDTO;
-import de.learnlib.benchmarking.dto.TransducerResponseDTO;
-import de.learnlib.benchmarking.util.cache.ModelServiceMealy;
+import de.learnlib.benchmarking.api.TesterEndpointMealy;
+import de.learnlib.benchmarking.dto.EQOConfig;
+import de.learnlib.benchmarking.dto.experiment.input.LearnerExperimentInput;
+import de.learnlib.benchmarking.dto.experiment.input.TesterExperimentInput;
+import de.learnlib.benchmarking.dto.experiment.output.RegularExperimentOutput;
+import de.learnlib.benchmarking.util.service.ModelServiceMealy;
 import de.learnlib.cli.factory.LearnerFactory;
 import de.learnlib.cli.option.Learner;
 import de.learnlib.cli.option.Options;
-import de.learnlib.cli.option.Type;
 import de.learnlib.oracle.EquivalenceOracle.MealyEquivalenceOracle;
 import de.learnlib.query.DefaultQuery;
 import de.learnlib.util.Experiment;
-import net.automatalib.alphabet.impl.Alphabets;
+import net.automatalib.alphabet.Alphabet;
 import net.automatalib.automaton.transducer.MealyMachine;
 import net.automatalib.exception.FormatException;
-import net.automatalib.serialization.dot.GraphDOT;
+import net.automatalib.serialization.InputModelData;
+import net.automatalib.serialization.json.model.MealySpecification;
 import net.automatalib.util.automaton.Automata;
 import net.automatalib.word.Word;
 import org.checkerframework.checker.nullness.qual.Nullable;
 import org.testng.Assert;
-import org.testng.annotations.BeforeClass;
 import org.testng.annotations.Factory;
 
-public class MealyLearnerIT extends AbstractLearnerIT<MealyMachine<?, String, ?, String>> {
+public class MealyLearnerIT
+        extends AbstractLearnerIT<MealyMachine<?, String, ?, String>, MealySpecification, Alphabet<String>, RegularExperimentOutput> {
 
-    private static final String MODEL = "mealy/CoffeeMealyMachine.dot";
+    public static final String MODEL = "mealy/CoffeeMealyMachine.dot";
+    public static final InputModelData<String, ? extends MealyMachine<?, String, ?, String>> DATA;
 
-    private LearnerEndpointMealy learnerEndpointMealy;
+    static {
+        try {
+            DATA = ModelServiceMealy.readMealy(MODEL);
+        } catch (IOException | FormatException e) {
+            throw new RuntimeException(e);
+        }
+    }
 
     @Factory(dataProviderClass = Util.class, dataProvider = "validMealyLearners")
     public MealyLearnerIT(Learner learner) {
-        super(learner);
-    }
-
-    @BeforeClass
-    public void beforeConcreteClass() {
-        this.learnerEndpointMealy = ServerLifecycleListener.getClient().create(LearnerEndpointMealy.class);
+        super(learner, MODEL, DATA.alphabet);
     }
 
     @Override
-    protected Type getType() {
-        return Type.MEALY;
+    protected LearnerEndpointMealy getLearnerEndpoint() {
+        return ServerLifecycleListener.getClient().create(LearnerEndpointMealy.class);
     }
 
     @Override
-    protected String getModel() {
-        return MODEL;
+    protected RegularExperimentOutput createExperimentWithWrongType(EQOConfig config)
+            throws IOException, FormatException {
+        var endpoint = ServerLifecycleListener.getClient().create(LearnerEndpointDFA.class);
+        return endpoint.createExperiment(new LearnerExperimentInput(DFALearnerIT.MODEL, config));
     }
 
     @Override
-    protected Set<String> getInputs() {
-        return Set.of("5ct?", "10ct?", "button?");
+    protected RegularExperimentOutput createExperimentWithWrongKind(EQOConfig config)
+            throws IOException, FormatException {
+        var endpoint = ServerLifecycleListener.getClient().create(TesterEndpointMealy.class);
+        return endpoint.createExperiment(new TesterExperimentInput(MODEL, Learner.TTT));
     }
 
     @Override
-    protected LearnerEndpoint<?, ?> getWrongLearnerEndpoint() {
-        return ServerLifecycleListener.getClient().create(LearnerEndpointDFA.class);
+    protected MealySpecification getPayload(String model) {
+        return MealySpecification.fromMealy(DATA.model, DATA.alphabet);
     }
 
     @Override
-    protected Experiment<MealyMachine<?, String, ?, String>, String, ?> buildExperiment(NewExperimentOutputDTO experiment,
+    protected Experiment<MealyMachine<?, String, ?, String>, String, ?> buildExperiment(RegularExperimentOutput experiment,
                                                                                         Learner learner) {
-        var alphabet = Alphabets.fromCollection(experiment.alphabet());
-        var mqo = new TransMQO(learnerEndpointMealy, experiment.id());
+        var endpoint = getLearnerEndpoint();
+        var alphabet = experiment.alphabet().toAlphabet();
+        var mqo = new TransMQO(endpoint, experiment.id());
         var options = new Options();
         options.learner = learner;
         var l = LearnerFactory.<String, String>getMealyLearner(options).constructLearner(alphabet, mqo);
-        return new Experiment<>(l, new EQO(learnerEndpointMealy, experiment), alphabet);
+        return new Experiment<>(l, new EQO(endpoint, experiment), alphabet);
     }
 
     @Override
-    protected boolean checkEquivalence(MealyMachine<?, String, ?, String> hypothesis, Collection<String> inputs)
-            throws IOException, FormatException {
-
-        var expected = ModelServiceMealy.readMealy(MODEL).model;
-        return Automata.testEquivalence(hypothesis, expected, inputs);
+    protected boolean checkEquivalence(MealyMachine<?, String, ?, String> hypothesis, Alphabet<String> inputs) {
+        return Automata.testEquivalence(hypothesis, DATA.model, inputs);
     }
 
     private static class EQO implements MealyEquivalenceOracle<String, String> {
 
         private final LearnerEndpointMealy endpoint;
-        private final NewExperimentOutputDTO experiment;
+        private final RegularExperimentOutput experiment;
 
-        private EQO(LearnerEndpointMealy endpoint, NewExperimentOutputDTO experiment) {
+        private EQO(LearnerEndpointMealy endpoint, RegularExperimentOutput experiment) {
             this.endpoint = endpoint;
             this.experiment = experiment;
         }
@@ -100,21 +103,16 @@ public class MealyLearnerIT extends AbstractLearnerIT<MealyMachine<?, String, ?,
         @Override
         public @Nullable DefaultQuery<String, Word<String>> findCounterExample(MealyMachine<?, String, ?, String> hypothesis,
                                                                                Collection<? extends String> collection) {
-            try (Writer w = new StringWriter()) {
-                GraphDOT.write(hypothesis, collection, w);
-                TransducerResponseDTO response = endpoint.findCounterExample(experiment.id(), w.toString());
-                if (response == null) {
-                    return null;
-                } else {
-                    Assert.assertNotEquals(response.output(), hypothesis.computeOutput(response.input()));
-                    return new DefaultQuery<>(Word.epsilon(),
-                                              Word.fromList(response.input()),
-                                              Word.fromList(response.output()));
-                }
-            } catch (IOException | FormatException e) {
-                Assert.fail("serialization should not fail", e);
+            var response =
+                    endpoint.findCounterExample(experiment.id(), MealySpecification.fromMealy(hypothesis, collection));
+            if (response == null) {
+                return null;
+            } else {
+                Assert.assertNotEquals(response.output(), hypothesis.computeOutput(response.input()));
+                return new DefaultQuery<>(Word.epsilon(),
+                                          Word.fromList(response.input()),
+                                          Word.fromList(response.output()));
             }
-            return null;
         }
     }
 

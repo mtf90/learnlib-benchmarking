@@ -1,59 +1,71 @@
 package de.learnlib.benchmarking.tester;
 
 import java.io.IOException;
-import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
+import java.util.Collection;
 import java.util.List;
-import java.util.Set;
 
 import de.learnlib.benchmarking.ServerLifecycleListener;
-import de.learnlib.benchmarking.api.TesterEndpoint;
+import de.learnlib.benchmarking.api.HypothesisEndpoint;
+import de.learnlib.benchmarking.api.HypothesisEndpointMealy;
+import de.learnlib.benchmarking.api.LearnerEndpoint;
+import de.learnlib.benchmarking.api.LearnerEndpointMealy;
 import de.learnlib.benchmarking.api.TesterEndpointDFA;
 import de.learnlib.benchmarking.api.TesterEndpointMealy;
 import de.learnlib.benchmarking.dto.TransducerResponseDTO;
-import de.learnlib.cli.option.Type;
+import de.learnlib.benchmarking.learner.MealyLearnerIT;
+import net.automatalib.exception.FormatException;
+import net.automatalib.serialization.dot.DOTParsers;
+import net.automatalib.serialization.json.model.MealySpecification;
 import org.testng.Assert;
 
-public class MealyTesterIT extends AbstractTesterIT<TransducerResponseDTO> {
+public class MealyTesterIT extends AbstractTesterIT<MealySpecification, TransducerResponseDTO> {
 
     @Override
-    protected TesterEndpoint<TransducerResponseDTO> getLearnerEndpointModel() {
+    protected TesterEndpointMealy getTesterEndpointModel() {
         return ServerLifecycleListener.getClient().create(TesterEndpointMealy.class);
     }
 
     @Override
-    protected TesterEndpoint<?> getLearnerEndpointOther() {
+    protected TesterEndpointDFA getTesterEndpointOther() {
         return ServerLifecycleListener.getClient().create(TesterEndpointDFA.class);
     }
 
     @Override
-    protected Type getType() {
-        return Type.MEALY;
+    protected LearnerEndpoint<?, TransducerResponseDTO, ?, ?> getLearnerEndpoint() {
+        return ServerLifecycleListener.getClient().create(LearnerEndpointMealy.class);
+    }
+
+    @Override
+    protected HypothesisEndpoint<MealySpecification> getHypothesisEndpoint() {
+        return ServerLifecycleListener.getClient().create(HypothesisEndpointMealy.class);
     }
 
     @Override
     protected String getModel() {
-        return "mealy/CoffeeMealyMachine.dot";
+        return MealyLearnerIT.MODEL;
     }
 
     @Override
-    protected Set<String> getInputs() {
-        return Set.of("5ct?", "10ct?", "button?");
+    protected Collection<String> getInputs() {
+        return MealyLearnerIT.DATA.alphabet;
     }
 
     @Override
-    protected String getInitialHypothesis() throws IOException {
+    protected MealySpecification getInitialHypothesis() throws IOException, FormatException {
         try (var is = MealyTesterIT.class.getResourceAsStream("/init_mealy.dot")) {
             Assert.assertNotNull(is);
-            return new String(is.readAllBytes(), StandardCharsets.UTF_8);
+            var data = DOTParsers.mealy().readModel(is);
+            return MealySpecification.fromMealy(data.model, data.alphabet);
         }
     }
 
     @Override
-    protected String getFinalHypothesis() throws IOException {
+    protected MealySpecification getFinalHypothesis() throws IOException, FormatException {
         try (var is = MealyTesterIT.class.getResourceAsStream("/final_mealy.dot")) {
             Assert.assertNotNull(is);
-            return new String(is.readAllBytes(), StandardCharsets.UTF_8);
+            var data = DOTParsers.mealy().readModel(is);
+            return MealySpecification.fromMealy(data.model, data.alphabet);
         }
     }
 

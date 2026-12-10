@@ -1,7 +1,6 @@
 package de.learnlib.benchmarking.entity;
 
 import java.time.ZonedDateTime;
-import java.util.List;
 
 import de.learnlib.cli.option.Type;
 import jakarta.persistence.CascadeType;
@@ -30,7 +29,7 @@ public abstract class DBExperiment extends DBIdentified {
 
     private ZonedDateTime timestamp;
 
-    private List<String> alphabet;
+    private String alphabetAsJson;
 
     @OneToOne(cascade = CascadeType.ALL)
     private DBStatistics statistics;

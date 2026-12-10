@@ -1,21 +1,18 @@
 package de.learnlib.benchmarking.runner;
 
 import java.io.IOException;
-import java.nio.file.Files;
-import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.EnumSet;
-import java.util.HashSet;
-import java.util.Set;
+import java.util.function.Predicate;
 
 import de.learnlib.benchmarking.ServerLifecycleListener;
-import de.learnlib.benchmarking.Util;
-import de.learnlib.benchmarking.api.EquivalenceEndpoint;
-import de.learnlib.benchmarking.api.ExperimentEndpoint;
+import de.learnlib.benchmarking.api.HypothesisEndpoint;
+import de.learnlib.benchmarking.api.RunnerEndpoint;
 import de.learnlib.benchmarking.api.StatisticsEndpoint;
 import de.learnlib.benchmarking.dto.EQOConfig;
-import de.learnlib.benchmarking.dto.NewExperimentOutputDTO;
-import de.learnlib.benchmarking.dto.NewRunnerExperimentInputDTO;
+import de.learnlib.benchmarking.dto.StatisticsDTO;
+import de.learnlib.benchmarking.dto.experiment.input.RunnerExperimentInput;
 import de.learnlib.benchmarking.exception.ExperimentNotYetFinishedException;
 import de.learnlib.cli.option.EQOParams;
 import de.learnlib.cli.option.EQOParams.RandomWMethod;
@@ -33,107 +30,89 @@ import org.testng.annotations.BeforeClass;
 import org.testng.annotations.DataProvider;
 import org.testng.annotations.Test;
 
-public abstract class AbstractRunnerIT {
+public abstract class AbstractRunnerIT<SPEC> {
 
-    private ExperimentEndpoint experimentEndpoint;
+    private final Learner learner;
+    private final EQOracle eqo;
+
     private StatisticsEndpoint statisticsEndpoint;
-    private EquivalenceEndpoint equivalenceEndpoint;
+    private RunnerEndpoint runnerEndpoint;
+    private HypothesisEndpoint<SPEC> hypothesisEndpoint;
 
-    private NewExperimentOutputDTO experiment;
+    private long experimentId;
 
-    @BeforeClass
-    public void beforeClass() {
-        this.experimentEndpoint = ServerLifecycleListener.getClient().create(ExperimentEndpoint.class);
+    protected AbstractRunnerIT(Learner learner, EQOracle eqo) {
+        this.learner = learner;
+        this.eqo = eqo;
+    }
+
+    /**
+     * Re-provide parameters so that test name are properly names
+     *
+     * @return the test parameters
+     */
+    @DataProvider(name = "params")
+    public Object[][] params() {
+        return new Object[][] {{this.learner, this.eqo}};
+    }
+
+    @BeforeClass // don't override in child
+    public final void beforeAbstractClass() {
         this.statisticsEndpoint = ServerLifecycleListener.getClient().create(StatisticsEndpoint.class);
-        this.equivalenceEndpoint = ServerLifecycleListener.getClient().create(EquivalenceEndpoint.class);
+        this.runnerEndpoint = ServerLifecycleListener.getClient().create(RunnerEndpoint.class);
+        this.hypothesisEndpoint = getHypothesisEndpoint();
     }
 
-    @DataProvider(name = "configs")
-    public Object[][] getConfigs() {
-        var learners = EnumSet.allOf(Learner.class);
-        learners.remove(Learner.L_STAR); // L* is too quick because it requires no counterexamples
-        var oracles = EnumSet.of(EQOracle.RANDOM_WP, EQOracle.RANDOM_W, EQOracle.WP, EQOracle.W);
-
-        var options = new Object[learners.size() * oracles.size()][];
-        var idx = 0;
-
-        for (Learner l : learners) {
-            for (EQOracle o : oracles) {
-                options[idx++] = new Object[] {l, o};
-            }
-        }
-
-        return options;
-    }
-
-    @Test(dataProvider = "configs")
-    public void testCreateMismatchedExperiment(Learner learner, EQOracle eqo) {
-        var mismatchedType = Util.getMismatchedType(getType());
-        var config = buildConfig(eqo);
-
-        Assert.assertThrows(() -> experimentEndpoint.createForRunner(new NewRunnerExperimentInputDTO(mismatchedType,
-                                                                                                     getModel(),
-                                                                                                     learner,
-                                                                                                     config)));
-    }
-
-    @Test(dataProvider = "configs")
+    @Test(dataProvider = "params")
     public void testCreateExperiment(Learner learner, EQOracle eqo)
             throws IOException, FormatException, InterruptedException {
         var config = buildConfig(eqo);
 
-        if (isLearnerSupported(learner)) {
-            this.experiment = experimentEndpoint.createForRunner(new NewRunnerExperimentInputDTO(getType(),
-                                                                                                 getModel(),
-                                                                                                 learner,
-                                                                                                 config));
-            Assert.assertNotNull(experiment);
+        this.experimentId =
+                runnerEndpoint.createExperiment(new RunnerExperimentInput(getType(), getModel(), learner, config));
+        Assert.assertTrue(experimentId > 0);
 
-            // check statistics immediately after to force a NotYetFinishedExceptions
-            var e = Assert.expectThrows(HttpException.class, () -> statisticsEndpoint.getStatistics(experiment.id()));
-
+        try {
+            var statistics = statisticsEndpoint.getStatistics(experimentId);
+            testStatistics(statistics);
+        } catch (HttpException e) { // experiment might not have finished, check response and test later
             Assert.assertEquals(e.statusCode(), HttpStatus.CONFLICT_409.status());
             Assert.assertEquals(e.bodyAsString(), ExperimentNotYetFinishedException.MSG);
 
-            Assert.assertEquals(new HashSet<>(experiment.alphabet()), getInputSymbols());
-            Assert.assertTrue(experiment.id() > 0);
-
             Thread.sleep(50);
-
-            var statistics = statisticsEndpoint.getStatistics(experiment.id());
-
-            Assert.assertNotNull(statistics);
-            Assert.assertTrue(statistics.numberOfLearnerQueries() > 0);
-            Assert.assertTrue(statistics.numberOfLearnerSymbols() > 0);
-            Assert.assertTrue(statistics.numberOfTesterQueries() > 0);
-            Assert.assertTrue(statistics.numberOfTesterSymbols() > 0);
-        } else {
-            var e = Assert.expectThrows(HttpException.class,
-                                        () -> experimentEndpoint.createForRunner(new NewRunnerExperimentInputDTO(getType(),
-                                                                                                                 getModel(),
-                                                                                                                 learner,
-                                                                                                                 config)));
-            // TODO correctly handle UnsupportedCombinationException();
         }
     }
 
-    @Test(dependsOnMethods = "testCreateExperiment", dataProvider = "configs", enabled = false)
-    public void testFinalEquivalence(Learner learner, EQOracle eqo) throws IOException, FormatException {
-        if (isLearnerSupported(learner)) {
-            // TODO this currently makes no sense. we need a way to fetch the final hypothesis of the run as well
-            Assert.assertTrue(equivalenceEndpoint.testEquivalence(experiment.id(),
-                                                                  Files.readString(Path.of("systems")
-                                                                                       .resolve(getModel()))));
-        }
+    @Test(dependsOnMethods = "testCreateExperiment", dataProvider = "params")
+    public void testStatistics(Learner learner, EQOracle eqo) {
+        testStatistics(statisticsEndpoint.getStatistics(experimentId));
     }
 
-    protected abstract String getModel();
+    private void testStatistics(StatisticsDTO statistics) {
+        Assert.assertNotNull(statistics);
+
+        final String label = statistics.toString();
+
+        Assert.assertTrue(statistics.numberOfLearnerQueries() > 0, label);
+        Assert.assertTrue(statistics.numberOfLearnerSymbols() > 0, label);
+        Assert.assertTrue(statistics.numberOfTesterQueries() > 0, label);
+        Assert.assertTrue(statistics.numberOfTesterSymbols() > 0, label);
+    }
+
+    @Test(dependsOnMethods = "testStatistics", dataProvider = "params")
+    public void testEquivalence(Learner learner, EQOracle eqo) throws IOException, FormatException {
+        final SPEC hypothesis = this.hypothesisEndpoint.getHypothesis(experimentId);
+        Assert.assertNotNull(hypothesis);
+
+        // just check that we don't throw exceptions because we cannot ensure correctness.
+        this.hypothesisEndpoint.testEquivalence(experimentId, hypothesis);
+    }
 
     protected abstract Type getType();
 
-    protected abstract Set<String> getInputSymbols();
+    protected abstract String getModel();
 
-    protected abstract boolean isLearnerSupported(Learner learner);
+    protected abstract HypothesisEndpoint<SPEC> getHypothesisEndpoint();
 
     protected EQOConfig buildConfig(EQOracle oracle) {
         var eqos = Collections.singletonList(oracle);
@@ -156,5 +135,23 @@ public abstract class AbstractRunnerIT {
         eqoParams.wMethod.lookahead = 1;
 
         return new EQOConfig(eqos, eqoParams);
+    }
+
+    protected static Object[][] buildConfig(Predicate<Learner> learnerPredicate, Predicate<EQOracle> oraclePredicate) {
+        var result = new ArrayList<Object[]>();
+
+        final var learners = Learner.values();
+        final var oracles = EnumSet.of(EQOracle.RANDOM_W, EQOracle.RANDOM_WP, EQOracle.W, EQOracle.WP);
+
+        for (Learner l : learners) {
+            if (learnerPredicate.test(l)) {
+                for (EQOracle eqo : oracles) {
+                    if (oraclePredicate.test(eqo)) {
+                        result.add(new Object[] {l, eqo});
+                    }
+                }
+            }
+        }
+        return result.toArray(new Object[][] {});
     }
 }
