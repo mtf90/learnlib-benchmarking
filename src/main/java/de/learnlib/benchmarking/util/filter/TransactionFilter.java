@@ -21,14 +21,12 @@ public class TransactionFilter implements AspectProvider<Transactional>, MethodI
 
     private static final EntityManagerFactory EMF =
             Persistence.createEntityManagerFactory("pu", System.getProperties());
-    private static final ThreadLocal<EntityManager> THREAD_LOCAL = new ThreadLocal<>();
+    private static final ScopedValue<EntityManager> SCOPED_EM = ScopedValue.newInstance();
 
     @Override
     public void filter(Context ctx, FilterChain chain) {
         try (EntityManager em = EMF.createEntityManager()) {
-            THREAD_LOCAL.set(em);
-            chain.proceed();
-            THREAD_LOCAL.remove();
+            ScopedValue.where(SCOPED_EM, em).run(chain::proceed);
         }
     }
 
@@ -39,7 +37,7 @@ public class TransactionFilter implements AspectProvider<Transactional>, MethodI
 
     @Override
     public void invoke(Invocation invocation) throws Throwable {
-        var em = THREAD_LOCAL.get();
+        var em = SCOPED_EM.get();
         var tx = em.getTransaction();
         try {
             tx.begin();
@@ -57,6 +55,6 @@ public class TransactionFilter implements AspectProvider<Transactional>, MethodI
     @Bean
     @Prototype
     public EntityManager currentEntityManager() {
-        return THREAD_LOCAL.get();
+        return SCOPED_EM.get();
     }
 }

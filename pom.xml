@@ -12,16 +12,16 @@
 
     <properties>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
-        <maven.compiler.source>17</maven.compiler.source>
-        <maven.compiler.target>17</maven.compiler.target>
-        <maven.compiler.release>17</maven.compiler.release>
+        <maven.compiler.source>25</maven.compiler.source>
+        <maven.compiler.target>25</maven.compiler.target>
+        <maven.compiler.release>25</maven.compiler.release>
 
         <automatalib.version>14.0.0-SNAPSHOT</automatalib.version>
         <avaje-applog.version>1.2</avaje-applog.version>
-        <avaje-http.version>3.13-RC4</avaje-http.version>
-        <avaje-inject.version>12.7</avaje-inject.version>
-        <avaje-jex.version>3.6</avaje-jex.version>
-        <avaje-jsonb.version>3.17-RC5</avaje-jsonb.version>
+        <avaje-http.version>3.13</avaje-http.version>
+        <avaje-inject.version>12.8</avaje-inject.version>
+        <avaje-jex.version>3.7</avaje-jex.version>
+        <avaje-jsonb.version>3.17</avaje-jsonb.version>
         <checkerframework.version>4.2.1</checkerframework.version>
         <eclipselink.version>5.0.2</eclipselink.version>
         <groovy.version>6.0.0</groovy.version>
