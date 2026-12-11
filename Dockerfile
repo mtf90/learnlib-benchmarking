@@ -1,44 +1,31 @@
-# FROM maven:3.9.16-eclipse-temurin-25-alpine AS automatalib-build
-#
-# WORKDIR /build
+# FROM maven:3.9.16-eclipse-temurin-25-alpine AS builder
 #
 # RUN apk add git
-# RUN git clone --depth 1 --branch develop https://github.com/LearnLib/automatalib.git .
-# RUN --mount=type=cache,target=/root/.m2 \
-# 	mvn -B clean install -DskipTests && \
-# 	cp -r /root/.m2/repository /tmp/m2-repo
-#
-#
-# FROM maven:3.9.16-eclipse-temurin-25-alpine AS learnlib-build
 #
 # WORKDIR /build
-#
-# COPY --from=automatalib-build /tmp/m2-repo /root/.m2/repository
-# RUN apk add git
-# RUN git clone --depth 1 --branch develop https://github.com/LearnLib/learnlib.git .
-# RUN --mount=type=cache,target=/root/.m2 \
-# 	mvn -B clean install -DskipTests && \
-# 	cp -r /root/.m2/repository /tmp/m2-repo
-#
-#
-# FROM maven:3.9.16-eclipse-temurin-25-alpine AS benchmarking-build
+# RUN git clone --depth 1 --branch develop https://github.com/LearnLib/automatalib.git automatalib-git
+# WORKDIR /build/automatalib-git
+# RUN mvn -B install -DskipTests
 #
 # WORKDIR /build
+# RUN git clone --depth 1 --branch develop https://github.com/LearnLib/learnlib.git learnlib-git
+# WORKDIR /build/learnlib-git
+# RUN mvn -B install -DskipTests
 #
-# COPY --from=learnlib-build /tmp/m2-repo /root/.m2/repository
-#
+# WORKDIR /build
 # # download all dependencies first to enable caching
 # ADD pom.xml .
 # RUN mvn -B dependency:go-offline
 #
 # ADD src src
-# RUN mvn -B -e package -Pjlink
+# RUN mvn -B package -Pjlink
 #
+# ##########################
 #
 # FROM alpine:3.23.5
 #
 # WORKDIR /app
-# COPY --from=benchmarking-build /build/target/maven-jlink/default .
+# COPY --from=builder /build/target/maven-jlink/default .
 # COPY systems systems
 # RUN mkdir data
 #
@@ -46,12 +33,14 @@
 
 ####################
 
-FROM gcr.io/distroless/java-base-debian13:nonroot
+FROM gcr.io/distroless/java-base-debian13
+
+EXPOSE 8080
+VOLUME ["/app/data", "/app/systems"]
 
 WORKDIR /app
 COPY target/maven-jlink/default .
 
-WORKDIR /home/nonroot
 COPY systems systems
 
 ENTRYPOINT ["/app/bin/java", "-m", "de.learnlib.benchmarking/de.learnlib.benchmarking.Main"]
