@@ -35,6 +35,7 @@ jobs:
         run: |
           git clone -b develop --single-branch https://github.com/LearnLib/learnlib.git ${HOME}/learnlib-git
           cd ${HOME}/learnlib-git
+          git apply < ../learnlib.patch
           mvn -B install -DskipTests
           cd $GITHUB_WORKSPACE
 

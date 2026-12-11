@@ -1,0 +1,136 @@
+diff --git a/cli/pom.xml b/cli/pom.xml
+index d9b88ef35..b7c415d65 100644
+--- a/cli/pom.xml
++++ b/cli/pom.xml
+@@ -190,6 +190,11 @@ limitations under the License.
+             <groupId>org.slf4j</groupId>
+             <artifactId>slf4j-api</artifactId>
+         </dependency>
++        <dependency>
++        <groupId>io.avaje</groupId>
++        <artifactId>avaje-jsonb</artifactId>
++        <version>3.17-RC5</version>
++    </dependency>
+ 
+         <!-- test -->
+         <dependency>
+@@ -217,6 +222,15 @@ limitations under the License.
+                     <skip>true</skip>
+                 </configuration>
+             </plugin>
++            <plugin>
++                <groupId>org.apache.maven.plugins</groupId>
++                <artifactId>maven-jar-plugin</artifactId>
++                <configuration>
++                    <excludes>
++                        <exclude>logback.xml</exclude>
++                    </excludes>
++                </configuration>
++            </plugin>
+         </plugins>
+         <extensions>
+             <!-- used for normalized OS classifiers when building cli artifacts  -->
+diff --git a/cli/src/main/java/de/learnlib/cli/option/EQOParams.java b/cli/src/main/java/de/learnlib/cli/option/EQOParams.java
+index 1a6bb739a..a312f12a5 100644
+--- a/cli/src/main/java/de/learnlib/cli/option/EQOParams.java
++++ b/cli/src/main/java/de/learnlib/cli/option/EQOParams.java
+@@ -18,32 +18,35 @@ package de.learnlib.cli.option;
+ import java.io.File;
+ import java.util.List;
+ 
++import io.avaje.jsonb.Json.Ignore;
+ import net.automatalib.util.automaton.conformance.KWayStateCoverTestsIterator.CombinationMethod;
+ import net.automatalib.util.automaton.conformance.KWayTransitionCoverTestsIterator.GenerationMethod;
+ import net.automatalib.util.automaton.conformance.KWayTransitionCoverTestsIterator.OptimizationMetric;
++import org.checkerframework.checker.nullness.qual.Nullable;
+ import picocli.CommandLine.ArgGroup;
+ import picocli.CommandLine.Option;
+ 
+ public class EQOParams {
+ 
++    @Ignore
+     @ArgGroup(validate = false)
+-    public CLIMethod cliMethod = new CLIMethod();
++    public @Nullable CLIMethod cliMethod = new CLIMethod();
+     @ArgGroup(validate = false)
+-    public KWayStateMethod kWayState = new KWayStateMethod();
++    public @Nullable KWayStateMethod kWayState = new KWayStateMethod();
+     @ArgGroup(validate = false)
+-    public KWayTransitionMethod kWayTransition = new KWayTransitionMethod();
++    public @Nullable KWayTransitionMethod kWayTransition = new KWayTransitionMethod();
+     @ArgGroup(validate = false)
+-    public RandomMethod random = new RandomMethod();
++    public @Nullable RandomMethod random = new RandomMethod();
+     @ArgGroup(validate = false)
+-    public RandomWMethod randomWMethod = new RandomWMethod();
++    public @Nullable RandomWMethod randomWMethod = new RandomWMethod();
+     @ArgGroup(validate = false)
+-    public RandomWpMethod randomWpMethod = new RandomWpMethod();
++    public @Nullable RandomWpMethod randomWpMethod = new RandomWpMethod();
+     @ArgGroup(validate = false)
+-    public Samples samples = new Samples();
++    public @Nullable Samples samples = new Samples();
+     @ArgGroup(validate = false)
+-    public WMethod wMethod = new WMethod();
++    public @Nullable WMethod wMethod = new WMethod();
+     @ArgGroup(validate = false)
+-    public WpMethod wpMethod = new WpMethod();
++    public @Nullable WpMethod wpMethod = new WpMethod();
+ 
+     public static class CLIMethod {
+ 
+diff --git a/cli/src/main/java/de/learnlib/cli/option/EQOracle.java b/cli/src/main/java/de/learnlib/cli/option/EQOracle.java
+index 95cde853f..bbdd424ee 100644
+--- a/cli/src/main/java/de/learnlib/cli/option/EQOracle.java
++++ b/cli/src/main/java/de/learnlib/cli/option/EQOracle.java
+@@ -15,9 +15,11 @@
+  */
+ package de.learnlib.cli.option;
+ 
++import io.avaje.jsonb.Json.Ignore;
++
+ public enum EQOracle {
+ 
+-    CLI,
++    @Ignore CLI,
+     KWAY_S,
+     KWAY_T,
+     RANDOM,
+diff --git a/cli/src/main/java/de/learnlib/cli/option/Learner.java b/cli/src/main/java/de/learnlib/cli/option/Learner.java
+index da5e5d109..dcc6cc3fb 100644
+--- a/cli/src/main/java/de/learnlib/cli/option/Learner.java
++++ b/cli/src/main/java/de/learnlib/cli/option/Learner.java
+@@ -15,13 +15,15 @@
+  */
+ package de.learnlib.cli.option;
+ 
++import io.avaje.jsonb.Json.Ignore;
++
+ public enum Learner {
+ 
+-    ADT,
++    @Ignore ADT,
+     DHC,
+     KEARNS_VAZIRANI,
+     L_LAMBDA,
+-    L_SHARP,
++    @Ignore L_SHARP,
+     L_STAR,
+     NL_STAR,
+     MALER_PNUELI,
+diff --git a/cli/src/main/java/module-info.java b/cli/src/main/java/module-info.java
+index 87be603e6..b2954568e 100644
+--- a/cli/src/main/java/module-info.java
++++ b/cli/src/main/java/module-info.java
+@@ -61,5 +61,11 @@ open module de.learnlib.cli {
+     requires org.slf4j;
+ 
+     requires static org.checkerframework.checker.qual;
++    requires io.avaje.jsonb;
++
++    exports de.learnlib.cli.adapter;
++    exports de.learnlib.cli.factory;
++    exports de.learnlib.cli.option;
++    exports de.learnlib.cli.util;
+ 
+ }
