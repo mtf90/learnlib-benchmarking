@@ -75,9 +75,8 @@ jobs:
 
     steps:
       - name: Delete untagged snapshot images
-        uses: data-farmer/ghcr-delete-image-action@v1.1.0
+        uses: dataaxiom/ghcr-cleanup-action@v1.3.0
         with:
-          owner: ${{ github.repository_owner }}
-          package: ${{ github.event.repository.name }}
-          untagged-only: true
+          package: learnlib-benchmarking
+          delete-untagged: true
           token: ${{ secrets.GITHUB_TOKEN }}
